@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>撞擊坑形成縮放實驗室 Crater Impact Lab</title>
+<style>
+:root{--bg:#161009;--card:#261b10;--card2:#1b130b;--ink:#fff3e4;--mut:#cdb096;--acc:#ffb347;--acc2:#6ee7ff;--bad:#ff8a7b;--line:#4d3820}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(1000px 500px at 80% -10%,#6b3d10,transparent),var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;line-height:1.55}
+header,main,footer{max-width:1080px;margin:auto;padding:16px}h1{margin:.2em 0;font-size:clamp(1.5rem,5vw,2.4rem)}h2{font-size:1.12rem;margin:.2em 0 .6em;color:var(--acc)}
+.sub{color:var(--mut)}.grid{display:grid;grid-template-columns:1fr;gap:14px}@media(min-width:840px){.grid{grid-template-columns:1fr 1fr}.wide{grid-column:1/-1}}
+.card{background:linear-gradient(180deg,var(--card),var(--card2));border:1px solid var(--line);border-radius:14px;padding:16px}
+label{display:block;margin:12px 0 4px;font-weight:600}input[type=range]{width:100%;accent-color:var(--acc)}
+select{width:100%;padding:9px;border-radius:8px;border:1px solid var(--line);background:#171008;color:var(--ink)}
+button{background:#3d2812;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:8px 14px;margin:4px 4px 4px 0;cursor:pointer;font-size:.95rem}
+button:hover,button.on{background:var(--acc);color:#2a1600;font-weight:700}
+canvas{width:100%;height:auto;background:#0d0805;border:1px solid var(--line);border-radius:10px;display:block;touch-action:none}
+.kv{display:grid;grid-template-columns:1fr auto;gap:6px 12px}.kv b{color:var(--acc);text-align:right;font-variant-numeric:tabular-nums}.kv span{color:var(--mut)}
+.note{font-size:.9rem;color:var(--mut);border-left:3px solid var(--acc);padding:6px 10px;background:#ffffff10;border-radius:0 8px 8px 0}
+.alert{border-left-color:var(--bad);color:#ffe0d9}code{color:var(--acc2)}
+table{width:100%;border-collapse:collapse;font-size:.92rem}th,td{padding:6px;border-bottom:1px solid var(--line);text-align:left}th{color:var(--acc2)}
+footer{color:var(--mut);font-size:.88rem}.big{font-size:1.05rem}
+</style>
+</head>
+<body>
+<header>
+<h1>🕳️ 撞擊坑形成縮放實驗室</h1>
+<p class="sub">用 π-群縮放定律（pi-group scaling）估計瞬時坑、最終坑緣直徑、坑深、噴出物毯與熔融／汽化量，並比較地球、月球與火星重力下的差異。</p>
+<p class="note alert">⚠️ <b>縮放定律近似、教學模型：</b>所有數字都是經驗縮放公式的<b>量級估計</b>，真實結果取決於地質構造、目標強度、孔隙率、大氣與撞擊角度定義等未建模因素，可差數倍。本頁<b>不是</b>災害預測或行星防禦評估工具。</p>
+<div id="presets"></div>
+<p class="note" id="presetNote"></p>
+</header>
+<main class="grid">
+<section class="card">
+<h2>🎛️ 撞擊體與目標參數</h2>
+<label>撞擊體直徑 L（對數滑桿）：<span id="dVal"></span></label>
+<input id="dSlider" type="range" min="0" max="4.3" step="0.01" value="1.7">
+<label>撞擊體密度 ρ<sub>i</sub>：<span id="rhoVal"></span></label>
+<input id="rhoSlider" type="range" min="500" max="8000" step="50" value="7800">
+<div>
+<button class="rhoPreset" data-rho="1000">冰 1000</button>
+<button class="rhoPreset" data-rho="3000">岩石 3000</button>
+<button class="rhoPreset" data-rho="7800">鐵鎳 7800</button>
+</div>
+<label>撞擊速度 v：<span id="vVal"></span></label>
+<input id="vSlider" type="range" min="5" max="72" step="0.5" value="12.8">
+<label>撞擊角度 θ（與水平面夾角，90° 為垂直）：<span id="aVal"></span></label>
+<input id="aSlider" type="range" min="15" max="90" step="1" value="80">
+<label>目標密度 ρ<sub>t</sub>：<span id="rtVal"></span></label>
+<input id="rtSlider" type="range" min="1000" max="3500" step="50" value="2500">
+<label>目標岩石強度 Y（僅用於 π<sub>3</sub> 判讀）：<span id="yVal"></span></label>
+<input id="ySlider" type="range" min="0" max="2.3" step="0.05" value="1">
+<label>天體（表面重力 g）</label>
+<select id="bodySel">
+<option value="earth">地球 g = 9.81 m/s²</option>
+<option value="moon">月球 g = 1.62 m/s²</option>
+<option value="mars">火星 g = 3.71 m/s²</option>
+</select>
+<p class="note">最常見的撞擊角度約 45°（機率分布峰值）；低角度（&lt;15°）會產生橢圓坑與跳彈，本模型不適用，故滑桿下限設 15°。</p>
+</section>
+
+<section class="card">
+<h2>📐 縮放定律結果</h2>
+<div class="kv">
+<span>撞擊體質量</span><b id="rMass"></b>
+<span>動能</span><b id="rJ"></b>
+<span>動能（百萬噸 TNT）</span><b id="rMt"></b>
+<span>瞬時坑直徑 D<sub>tc</sub></span><b id="rTransient"></b>
+<span>最終坑緣直徑 D<sub>f</sub></span><b id="rFinal" class="big"></b>
+<span>坑型</span><b id="rType"></b>
+<span>簡單／複雜轉換直徑（此重力）</span><b id="rTrans"></b>
+<span>最終坑深（估計）</span><b id="rDepth"></b>
+<span>坑緣隆起高度（估計）</span><b id="rRim"></b>
+<span>挖掘體積（瞬時坑拋物面）</span><b id="rExcav"></b>
+<span>連續噴出物毯範圍（距坑心）</span><b id="rBlanket"></b>
+<span>熔融體積（粗估）</span><b id="rMelt"></b>
+<span>汽化質量（粗估）</span><b id="rVapor"></b>
+<span>坑形成時間尺度 √(D<sub>tc</sub>/g)</span><b id="rTime"></b>
+</div>
+<p class="note" id="airburstNote" style="display:none">⚠️ <b>空爆提醒：</b>此大小的石質／冰質撞擊體在地球大氣中多半會解體空爆（如通古斯、車里雅賓斯克），可能<b>不形成隕石坑</b>；上方坑尺寸僅為「若完整撞擊地面」的假設值。月球無大氣，不受此限。</p>
+</section>
+
+<section class="card wide">
+<h2>🎬 撞擊剖面動畫（示意圖，未依比例）</h2>
+<canvas id="scene" width="960" height="420"></canvas>
+<label>形成階段：<span id="phaseVal"></span></label>
+<input id="phaseSlider" type="range" min="0" max="100" step="1" value="100">
+<button id="playBtn">▶ 播放形成過程</button>
+<p class="note">四個階段：<b>接觸壓縮</b>（衝擊波、熔融汽化）→ <b>挖掘</b>（瞬時坑成長、噴出物幕）→ <b>改造</b>（坑壁崩塌；複雜坑中央隆起、坑底回彈）→ <b>最終坑</b>。剖面為教學示意，深度與角度皆未依真實比例，噴出物軌跡為拋物線示意。</p>
+</section>
+
+<section class="card">
+<h2>🔬 π-群無因次參數</h2>
+<div class="kv">
+<span>π<sub>2</sub> = gL/v²（重力縮放尺寸）</span><b id="rPi2"></b>
+<span>π<sub>3</sub> = Y/(ρ<sub>t</sub>v²)（強度參數）</span><b id="rPi3"></b>
+<span>π<sub>4</sub> = ρ<sub>t</sub>/ρ<sub>i</sub>（密度比）</span><b id="rPi4"></b>
+<span>判讀</span><b id="rRegime"></b>
+</div>
+<p class="note">本頁瞬時坑公式（Collins 等人整理之 π-縮放近似）：<br>
+<code>D_tc = 1.161 (ρ_i/ρ_t)^{1/3} L^{0.78} v^{0.44} g^{−0.22} sin^{1/3}θ</code>（SI 單位，v 為 m/s）。<br>
+最終坑：簡單坑 <code>D_f = 1.25 D_tc</code>；複雜坑 <code>D_f = 1.17 D_tc^{1.13} / D_c^{0.13}</code>，其中轉換瞬時坑徑 D<sub>c</sub> 地球約 2.56 km 並以 1/g 縮放（月球約 15.5 km，與月球簡單／複雜轉換約 15–20 km 相符）。此公式屬<b>重力主導區</b>近似；極小坑（實驗室／小隕石坑）由岩石強度主導，公式會失真。</p>
+</section>
+
+<section class="card">
+<h2>🌍🌕 同一撞擊體：不同重力比較</h2>
+<table>
+<thead><tr><th>天體</th><th>g (m/s²)</th><th>瞬時坑</th><th>最終坑</th><th>坑型</th></tr></thead>
+<tbody id="bodyTable"></tbody>
+</table>
+<p class="note">重力越小，挖掘越容易、坑越大（D<sub>tc</sub> ∝ g<sup>−0.22</sup>），且坑壁較不易崩塌，簡單碗狀坑可維持到更大的直徑——這就是月球上滿是保存完好碗狀坑的原因之一。注意：月球典型撞擊速度與地球不同，此表僅隔離重力效應。</p>
+</section>
+
+<section class="card">
+<h2>🧱 噴出物毯厚度測量</h2>
+<label>距坑心距離（以最終坑半徑 R 為單位）：<span id="ejVal"></span></label>
+<input id="ejSlider" type="range" min="1" max="10" step="0.1" value="2">
+<div class="kv">
+<span>該處噴出物厚度（McGetchin 型經驗式）</span><b id="rEjThick"></b>
+<span>厚度降至 1 cm 的距離（粗估）</span><b id="rEjCm"></b>
+</div>
+<table>
+<thead><tr><th>距離</th><th>1 R（坑緣）</th><th>1.5 R</th><th>2 R</th><th>3 R</th><th>5 R</th></tr></thead>
+<tbody><tr id="ejRow"></tr></tbody>
+</table>
+<p class="note">厚度公式 <code>t(r) = 0.14 R^{0.74} (r/R)^{−3}</code>（R、r、t 皆以公尺計）為經驗近似，實際分布受角度、地形與風化影響極大；低角度撞擊的噴出物呈蝴蝶狀不對稱分布，本頁未建模。</p>
+</section>
+
+<section class="card">
+<h2>📈 最終坑徑 vs 撞擊體直徑（目前參數）</h2>
+<canvas id="chart" width="640" height="420"></canvas>
+<p class="note">雙對數圖：曲線斜率在簡單坑區約 0.78、複雜坑區更陡（崩塌擴大）。虛線為簡單／複雜轉換；圓點為目前設定與預設事件的模型值（非實測坑徑）。</p>
+</section>
+</main>
+<footer>
+<p><b>模型說明與誠實標示：</b>瞬時坑與最終坑公式為 Collins、Melosh &amp; Marcus (2005) 等整理的 π-縮放近似；坑深、坑緣高度、噴出物厚度、熔融／汽化量皆為量級經驗式（熔融以動能分率隨速度上升的玩具模型估計，汽化更粗糙）。預設事件參數為文獻約值，不同研究差異可達數倍；模型給出的坑徑與實測（如巴林傑坑約 1.2 km、希克蘇魯伯約 180–200 km）僅要求同量級，不保證吻合。通古斯為空爆事件、無隕石坑，列入僅作能量對照。</p>
+<p><b>免責聲明：</b>本網站為非營利教育用途的互動模擬，所有數值皆為簡化模型的近似估計，不構成災害預測、行星防禦或任何專業評估；近地天體資訊請參閱 NASA CNEOS／ESA NEOCC。</p>
+</footer>
+<script>
+"use strict";
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+const BODIES={earth:{name:"地球",g:9.81},moon:{name:"月球",g:1.62},mars:{name:"火星",g:3.71}};
+const MT_J=4.184e15;
+const state={D:50,rho:7800,v:12.8,angle:80,rhoT:2500,Y_MPa:10,body:"earth",phase:1,ejR:2,preset:"barringer"};
+
+/* ---------- core model (pure functions, exposed for tests) ---------- */
+function massKg(D,rho){return Math.PI/6*Math.pow(D,3)*rho}
+function kineticJ(D,rho,vKms){return 0.5*massKg(D,rho)*Math.pow(vKms*1000,2)}
+function megatons(J){return J/MT_J}
+// Collins et al. pi-scaling transient crater diameter (m). v in km/s, angle from horizontal.
+function transientCraterM(D,rho,vKms,angleDeg,rhoT,g){
+  const s=Math.sin(clamp(angleDeg,1,90)*Math.PI/180);
+  return 1.161*Math.pow(rho/rhoT,1/3)*Math.pow(D,0.78)*Math.pow(vKms*1000,0.44)*Math.pow(g,-0.22)*Math.pow(s,1/3);
+}
+// transient diameter at simple->complex transition; ~2.56 km on Earth, scales as 1/g
+function transitionTransientM(g){return 2560*9.81/g}
+function craterType(Dtc,g){return Dtc<transitionTransientM(g)?"simple":"complex"}
+function finalCraterM(Dtc,g){
+  const Dc=transitionTransientM(g);
+  if(Dtc<Dc)return 1.25*Dtc;
+  return 1.17*Math.pow(Dtc,1.13)/Math.pow(Dc,0.13);
+}
+// final depth: simple d/D~0.2; complex grows sub-linearly (schematic Pike-like scaling)
+function finalDepthM(Df,g){
+  const DtransF=1.25*transitionTransientM(g);
+  if(Df<=DtransF)return 0.2*Df;
+  return 0.2*DtransF*Math.pow(Df/DtransF,0.3);
+}
+function rimHeightM(Df){return 0.04*Df} // ~Barringer 45 m / 1.2 km
+function excavationVolumeM3(Dtc){return Math.PI*Math.pow(Dtc,3)/24} // paraboloid, depth Dtc/3
+function ejectaThicknessM(r,R){ // McGetchin-type, metres; r>=R
+  if(r<R)return NaN;
+  return 0.14*Math.pow(R,0.74)*Math.pow(r/R,-3);
+}
+function ejectaExtentM(R,thick){ // radius where thickness falls to `thick` metres
+  return R*Math.pow(0.14*Math.pow(R,0.74)/thick,1/3);
+}
+function meltFraction(vKms){return clamp(0.3*Math.pow(vKms/20,2),0,0.5)} // toy: fraction of KE into melting
+function meltVolumeM3(D,rho,vKms,rhoT){
+  const E_MELT=2e6; // J/kg to heat+ melt rock, order of magnitude
+  return meltFraction(vKms)*kineticJ(D,rho,vKms)/(rhoT*E_MELT);
+}
+function vaporFraction(vKms){return clamp(0.1*Math.pow(vKms/20,3),0,0.3)} // very rough
+function vaporMassKg(D,rho,vKms,rhoT){
+  const E_VAP=1.2e7; // J/kg to vaporize rock, order of magnitude
+  return vaporFraction(vKms)*kineticJ(D,rho,vKms)/E_VAP;
+}
+function formationTimeS(Dtc,g){return Math.sqrt(Dtc/g)}
+function piGroups(D,rho,vKms,rhoT,Y_MPa,g){
+  const v=vKms*1000;
+  return{pi2:g*D/(v*v),pi3:(Y_MPa*1e6)/(rhoT*v*v),pi4:rhoT/rho};
+}
+function airburstLikely(D,rho,body){return body==="earth"&&D<=65&&rho<5000}
+function results(s){
+  s=s||state;const g=BODIES[s.body].g;
+  const J=kineticJ(s.D,s.rho,s.v);
+  const Dtc=transientCraterM(s.D,s.rho,s.v,s.angle,s.rhoT,g);
+  const Df=finalCraterM(Dtc,g);
+  return{mass:massKg(s.D,s.rho),J,Mt:megatons(J),g,transient:Dtc,final:Df,
+    type:craterType(Dtc,g),transition:transitionTransientM(g),
+    depth:finalDepthM(Df,g),rim:rimHeightM(Df),excavation:excavationVolumeM3(Dtc),
+    blanket:2.5*Df/2,melt:meltVolumeM3(s.D,s.rho,s.v,s.rhoT),
+    vapor:vaporMassKg(s.D,s.rho,s.v,s.rhoT),time:formationTimeS(Dtc,g),
+    pi:piGroups(s.D,s.rho,s.v,s.rhoT,s.Y_MPa,g),
+    airburst:airburstLikely(s.D,s.rho,s.body)};
+}
+function bodyComparison(s){
+  s=s||state;
+  return Object.keys(BODIES).map(k=>{
+    const g=BODIES[k].g;
+    const Dtc=transientCraterM(s.D,s.rho,s.v,s.angle,s.rhoT,g);
+    return{body:k,name:BODIES[k].name,g,transient:Dtc,final:finalCraterM(Dtc,g),type:craterType(Dtc,g)};
+  });
+}
+const PRESETS={
+  barringer:{label:"巴林傑坑（流星坑）~5 萬年前",D:50,rho:7800,v:12.8,angle:80,rhoT:2500,body:"earth",
+    note:"巴林傑坑（Meteor Crater，亞利桑那）：鐵鎳撞擊體約 30–50 m，實測坑徑約 1.2 km、深約 170 m。模型值同量級即可，參數本身不確定性大。"},
+  chicxulub:{label:"希克蘇魯伯 6600 萬年前",D:10000,rho:3000,v:20,angle:60,rhoT:2500,body:"earth",
+    note:"希克蘇魯伯（墨西哥尤加丹）：撞擊體約 10 km，實測坑緣直徑約 180–200 km（多環複雜坑，定義不一）。模型通常略低估，屬正常誤差範圍。"},
+  tunguska:{label:"通古斯 1908（空爆，無坑）",D:60,rho:2700,v:15,angle:35,rhoT:2500,body:"earth",
+    note:"通古斯事件（西伯利亞）：約 50–60 m 天體在約 5–10 km 高空爆炸，夷平約 2000 km² 森林，<b>沒有形成隕石坑</b>。能量估計約 3–15 Mt。此預設僅作能量對照，坑公式不適用。"},
+  small:{label:"140 m 小行星（假設撞擊）",D:140,rho:3000,v:20,angle:45,rhoT:2500,body:"earth",
+    note:"140 m 是行星防禦常討論的門檻尺寸（區域性災害量級）。此為假設情境，非任何真實天體的預測。"},
+  tycho:{label:"月球第谷坑量級",D:8000,rho:3000,v:18,angle:45,rhoT:2500,body:"moon",
+    note:"月球第谷坑（Tycho）實測直徑約 86 km、具中央峰與明亮輻射紋。撞擊體尺寸為反推約值；注意月球低重力使轉換直徑大得多。"}
+};
+
+/* ---------- formatting ---------- */
+function fmtLen(m){
+  if(!isFinite(m))return"—";
+  if(m>=1000)return (m/1000).toLocaleString("zh-Hant",{maximumSignificantDigits:4})+" km";
+  if(m>=1)return m.toLocaleString("zh-Hant",{maximumSignificantDigits:4})+" m";
+  if(m>=0.01)return (m*100).toFixed(1)+" cm";
+  return (m*1000).toFixed(1)+" mm";
+}
+function fmtSci(x,unit){
+  if(!isFinite(x))return"∞ "+unit;if(x===0)return"0 "+unit;
+  const e=Math.floor(Math.log10(Math.abs(x)));
+  if(e>=-2&&e<7)return x.toLocaleString("zh-Hant",{maximumSignificantDigits:4})+" "+unit;
+  const m=x/Math.pow(10,e),sup=String(e).replace(/-/g,"⁻").replace(/\d/g,d=>"⁰¹²³⁴⁵⁶⁷⁸⁹"[d]);
+  return m.toFixed(2)+"×10"+sup+" "+unit;
+}
+function fmtVol(m3){
+  if(m3>=1e9)return fmtSci(m3/1e9,"km³");
+  return fmtSci(m3,"m³");
+}
+const $=id=>document.getElementById(id);
+function ctxOf(id){const c=$(id);if(!c||!c.getContext)return null;try{return c.getContext("2d")}catch(e){return null}}
+
+/* ---------- drawing: animated cross-section (schematic) ---------- */
+function drawScene(r){
+  const g=ctxOf("scene");if(!g)return;const W=960,H=420;
+  const t=state.phase, complex=r.type==="complex";
+  g.clearRect(0,0,W,H);
+  const sky=g.createLinearGradient(0,0,0,H);sky.addColorStop(0,"#0d0805");sky.addColorStop(1,"#241608");
+  g.fillStyle=sky;g.fillRect(0,0,W,H);
+  g.fillStyle="#ffffff55";for(let i=0;i<70;i++)g.fillRect((i*137)%W,(i*61)%130,2,2);
+  const groundY=210,cx=W/2;
+  const halfW=clamp(80+Math.log10(Math.max(r.final,10))*62,110,380);
+  const depthPx=clamp(halfW*(complex?0.34:0.5),36,150);
+  // excavation progress: cavity grows in phase .15-.55, modification .55-.85
+  const exc=clamp((t-0.15)/0.4,0,1), mod=clamp((t-0.55)/0.3,0,1);
+  const cavHalf=halfW*(0.25+0.75*exc)*(complex?1+0.12*mod:1);
+  const cavDepth=depthPx*(0.3+0.7*exc)*(complex?1-0.35*mod:1-0.1*mod);
+  // ground block
+  g.fillStyle="#5a3d20";g.beginPath();
+  g.moveTo(0,groundY);g.lineTo(cx-cavHalf*1.25,groundY);
+  // rim bump
+  g.quadraticCurveTo(cx-cavHalf*1.08,groundY-16*exc,cx-cavHalf,groundY-6*exc);
+  // bowl (with central uplift for complex after modification)
+  if(complex&&mod>0){
+    g.quadraticCurveTo(cx-cavHalf*0.55,groundY+cavDepth,cx-cavHalf*0.16,groundY+cavDepth*0.92);
+    g.quadraticCurveTo(cx,groundY+cavDepth*(0.92-0.55*mod),cx+cavHalf*0.16,groundY+cavDepth*0.92);
+    g.quadraticCurveTo(cx+cavHalf*0.55,groundY+cavDepth,cx+cavHalf,groundY-6*exc);
+  }else{
+    g.quadraticCurveTo(cx,groundY+cavDepth*1.55,cx+cavHalf,groundY-6*exc);
+  }
+  g.quadraticCurveTo(cx+cavHalf*1.08,groundY-16*exc,cx+cavHalf*1.25,groundY);
+  g.lineTo(W,groundY);g.lineTo(W,H);g.lineTo(0,H);g.closePath();g.fill();
+  // strata
+  g.strokeStyle="#ffffff22";g.lineWidth=2;
+  for(let i=1;i<=3;i++){g.beginPath();g.moveTo(0,groundY+i*46);g.lineTo(W,groundY+i*46);g.stroke()}
+  // melt sheet at floor
+  if(exc>0.2){g.fillStyle="rgba(255,110,40,"+(0.35+0.45*exc)+")";
+    g.beginPath();g.ellipse(cx,groundY+cavDepth*0.86,cavHalf*0.42,7,0,0,Math.PI*2);g.fill()}
+  // ejecta blanket tint
+  if(exc>0){g.fillStyle="rgba(255,179,71,0.25)";
+    g.fillRect(cx-cavHalf*2.5,groundY-4,cavHalf*1.25,4);g.fillRect(cx+cavHalf*1.25,groundY-4,cavHalf*1.25,4)}
+  // impactor approach (t<0.15) along angle
+  if(t<0.15){
+    const p=t/0.15, ang=state.angle*Math.PI/180;
+    const dist=(1-p)*520, ix=cx-Math.cos(ang)*dist, iy=groundY-Math.sin(ang)*dist;
+    const rad=clamp(6+Math.log10(Math.max(state.D,1))*7,7,34);
+    g.strokeStyle="#ffb347";g.lineWidth=3;g.beginPath();
+    g.moveTo(ix-Math.cos(ang)*90,iy-Math.sin(ang)*90);g.lineTo(ix,iy);g.stroke();
+    g.fillStyle="#ffcf87";g.beginPath();g.arc(ix,iy,rad,0,Math.PI*2);g.fill();
+  }
+  // flash at contact
+  if(t>=0.13&&t<0.32){const f=1-Math.abs(t-0.2)/0.12;
+    g.fillStyle="rgba(255,240,200,"+(0.75*f)+")";g.beginPath();
+    g.arc(cx,groundY,30+90*(1-f),0,Math.PI*2);g.fill()}
+  // ejecta curtain particles (deterministic pseudo-random)
+  if(exc>0&&mod<1){
+    g.fillStyle="#ffd9a0";
+    for(let i=0;i<90;i++){
+      const seed=(i*2654435761)%1000/1000, seed2=(i*40503)%1000/1000;
+      const side=i%2?1:-1, launch=0.15+seed*0.35;
+      const lt=clamp((t-launch)/0.45,0,1);if(lt<=0||lt>=1)continue;
+      const vx=side*(60+seed2*300), vy=-(140+seed*260);
+      const px=cx+vx*lt, py=groundY+vy*lt+330*lt*lt;
+      if(py>groundY+4)continue;
+      g.globalAlpha=0.9-lt*0.5;g.fillRect(px,py,3,3);g.globalAlpha=1;
+    }
+  }
+  // labels
+  g.fillStyle="#fff3e4";g.font="600 17px system-ui,sans-serif";
+  const stage=t<0.15?"① 接觸壓縮":t<0.55?"② 挖掘（瞬時坑成長）":t<0.85?"③ 改造（崩塌"+(complex?"＋中央隆起":"")+"）":"④ 最終坑";
+  g.fillText(stage,18,32);
+  g.font="14px system-ui,sans-serif";g.fillStyle="#cdb096";
+  g.fillText("示意圖，未依比例 · 最終坑徑 "+fmtLen(r.final)+" · "+(complex?"複雜坑":"簡單碗狀坑"),18,56);
+  if(t>0.85){g.fillStyle="#6ee7ff";
+    g.fillText("坑緣",cx-cavHalf*1.08-14,groundY-26);
+    g.fillText("噴出物毯",cx+cavHalf*1.7,groundY-14);
+    g.fillText("熔融層",cx+16,groundY+cavDepth*0.86+4);
+    if(complex)g.fillText("中央隆起",cx-30,groundY+cavDepth*0.4);}
+}
+
+/* ---------- drawing: log-log chart ---------- */
+function drawChart(r){
+  const g=ctxOf("chart");if(!g)return;const W=640,H=420,pad=58;
+  g.clearRect(0,0,W,H);g.fillStyle="#0d0805";g.fillRect(0,0,W,H);
+  const x0=0,x1=4.3,y0=0,y1=6; // log10 L (m), log10 Df (m)
+  const X=v=>pad+(v-x0)/(x1-x0)*(W-pad-16), Y=v=>H-pad-(v-y0)/(y1-y0)*(H-pad-16);
+  g.strokeStyle="#4d3820";g.fillStyle="#cdb096";g.font="12px system-ui,sans-serif";g.lineWidth=1;
+  for(let i=0;i<=4;i++){g.beginPath();g.moveTo(X(i),16);g.lineTo(X(i),H-pad);g.stroke();
+    g.fillText(["1 m","10 m","100 m","1 km","10 km"][i],X(i)-14,H-pad+18)}
+  for(let i=0;i<=6;i++){g.beginPath();g.moveTo(pad,Y(i));g.lineTo(W-16,Y(i));g.stroke();
+    g.fillText(["1 m","10 m","100 m","1 km","10 km","100 km","1000 km"][i],4,Y(i)+4)}
+  const grav=BODIES[state.body].g;
+  // transition line: Df at transition
+  const DfTrans=1.25*transitionTransientM(grav);
+  g.strokeStyle="#ff8a7b";g.setLineDash([6,5]);g.beginPath();
+  g.moveTo(pad,Y(Math.log10(DfTrans)));g.lineTo(W-16,Y(Math.log10(DfTrans)));g.stroke();g.setLineDash([]);
+  g.fillStyle="#ff8a7b";g.fillText("簡單／複雜轉換 "+fmtLen(DfTrans),pad+6,Y(Math.log10(DfTrans))-6);
+  // curve
+  g.strokeStyle="#ffb347";g.lineWidth=3;g.beginPath();
+  for(let i=0;i<=120;i++){const L=Math.pow(10,x0+(x1-x0)*i/120);
+    const Df=finalCraterM(transientCraterM(L,state.rho,state.v,state.angle,state.rhoT,grav),grav);
+    const px=X(Math.log10(L)),py=Y(clamp(Math.log10(Df),y0,y1));
+    i?g.lineTo(px,py):g.moveTo(px,py)}
+  g.stroke();
+  // current point
+  g.fillStyle="#6ee7ff";g.beginPath();
+  g.arc(X(Math.log10(state.D)),Y(clamp(Math.log10(r.final),y0,y1)),6,0,Math.PI*2);g.fill();
+  g.fillStyle="#fff3e4";g.font="13px system-ui,sans-serif";
+  g.fillText("撞擊體直徑 →",W-140,H-12);g.fillText("最終坑徑",pad+4,28);
+}
+
+/* ---------- UI wiring ---------- */
+function render(){
+  const r=results();
+  $("dVal").textContent=fmtLen(state.D);
+  $("rhoVal").textContent=state.rho+" kg/m³";
+  $("vVal").textContent=state.v+" km/s";
+  $("aVal").textContent=state.angle+"°";
+  $("rtVal").textContent=state.rhoT+" kg/m³";
+  $("yVal").textContent=state.Y_MPa.toFixed(1)+" MPa";
+  $("rMass").textContent=fmtSci(r.mass,"kg");
+  $("rJ").textContent=fmtSci(r.J,"J");
+  $("rMt").textContent=fmtSci(r.Mt,"Mt");
+  $("rTransient").textContent=fmtLen(r.transient);
+  $("rFinal").textContent=fmtLen(r.final);
+  $("rType").textContent=r.type==="simple"?"簡單碗狀坑":"複雜坑（中央隆起／多環）";
+  $("rTrans").textContent=fmtLen(1.25*r.transition)+"（最終坑徑）";
+  $("rDepth").textContent=fmtLen(r.depth);
+  $("rRim").textContent=fmtLen(r.rim);
+  $("rExcav").textContent=fmtVol(r.excavation);
+  $("rBlanket").textContent="約 "+fmtLen(r.blanket);
+  $("rMelt").textContent=fmtVol(r.melt);
+  $("rVapor").textContent=fmtSci(r.vapor,"kg");
+  $("rTime").textContent=r.time<120?r.time.toFixed(1)+" s":(r.time/60).toFixed(1)+" min";
+  $("airburstNote").style.display=r.airburst?"block":"none";
+  $("rPi2").textContent=fmtSci(r.pi.pi2,"");
+  $("rPi3").textContent=fmtSci(r.pi.pi3,"");
+  $("rPi4").textContent=r.pi.pi4.toFixed(3);
+  $("rRegime").textContent=r.transient>100?"重力主導區（公式適用量級）":"接近強度主導區（公式僅供參考）";
+  $("bodyTable").innerHTML=bodyComparison().map(b=>
+    "<tr><td>"+b.name+"</td><td>"+b.g+"</td><td>"+fmtLen(b.transient)+"</td><td>"+fmtLen(b.final)+
+    "</td><td>"+(b.type==="simple"?"簡單":"複雜")+"</td></tr>").join("");
+  const R=r.final/2;
+  $("ejVal").textContent=state.ejR.toFixed(1)+" R（"+fmtLen(state.ejR*R)+"）";
+  $("rEjThick").textContent=fmtLen(ejectaThicknessM(state.ejR*R,R));
+  $("rEjCm").textContent=fmtLen(ejectaExtentM(R,0.01));
+  $("ejRow").innerHTML="<td>厚度</td>"+[1,1.5,2,3,5].map(k=>"<td>"+fmtLen(ejectaThicknessM(k*R,R))+"</td>").join("");
+  $("phaseVal").textContent=Math.round(state.phase*100)+"%";
+  drawScene(r);drawChart(r);
+  return r;
+}
+function syncControls(){
+  $("dSlider").value=Math.log10(state.D);
+  $("rhoSlider").value=state.rho;$("vSlider").value=state.v;$("aSlider").value=state.angle;
+  $("rtSlider").value=state.rhoT;$("ySlider").value=Math.log10(state.Y_MPa);
+  $("bodySel").value=state.body;$("ejSlider").value=state.ejR;
+  $("phaseSlider").value=Math.round(state.phase*100);
+}
+function applyPreset(key){
+  const p=PRESETS[key];if(!p)return;
+  Object.assign(state,{D:p.D,rho:p.rho,v:p.v,angle:p.angle,rhoT:p.rhoT,body:p.body,preset:key,phase:1});
+  $("presetNote").innerHTML=p.note;
+  document.querySelectorAll(".preset").forEach(b=>b.classList.toggle("on",b.dataset.key===key));
+  syncControls();render();
+}
+function init(){
+  const box=$("presets");
+  Object.keys(PRESETS).forEach(k=>{
+    const b=document.createElement("button");b.className="preset";b.dataset.key=k;
+    b.textContent=PRESETS[k].label;b.addEventListener("click",()=>applyPreset(k));box.appendChild(b);
+  });
+  $("dSlider").addEventListener("input",e=>{state.D=Math.pow(10,parseFloat(e.target.value));render()});
+  $("rhoSlider").addEventListener("input",e=>{state.rho=parseFloat(e.target.value);render()});
+  document.querySelectorAll(".rhoPreset").forEach(b=>b.addEventListener("click",()=>{
+    state.rho=parseFloat(b.dataset.rho);syncControls();render()}));
+  $("vSlider").addEventListener("input",e=>{state.v=parseFloat(e.target.value);render()});
+  $("aSlider").addEventListener("input",e=>{state.angle=parseFloat(e.target.value);render()});
+  $("rtSlider").addEventListener("input",e=>{state.rhoT=parseFloat(e.target.value);render()});
+  $("ySlider").addEventListener("input",e=>{state.Y_MPa=Math.pow(10,parseFloat(e.target.value));render()});
+  $("bodySel").addEventListener("change",e=>{state.body=e.target.value;render()});
+  $("ejSlider").addEventListener("input",e=>{state.ejR=parseFloat(e.target.value);render()});
+  $("phaseSlider").addEventListener("input",e=>{state.phase=parseFloat(e.target.value)/100;render()});
+  let playing=false;
+  $("playBtn").addEventListener("click",()=>{
+    if(playing)return;playing=true;state.phase=0;
+    const step=()=>{state.phase=Math.min(1,state.phase+0.008);syncControls();render();
+      if(state.phase<1&&typeof requestAnimationFrame==="function")requestAnimationFrame(step);
+      else playing=false};
+    if(typeof requestAnimationFrame==="function")requestAnimationFrame(step);else{state.phase=1;render();playing=false}
+  });
+  applyPreset("barringer");
+}
+init();
+window.__app={state,PRESETS,BODIES,massKg,kineticJ,megatons,transientCraterM,transitionTransientM,
+  craterType,finalCraterM,finalDepthM,rimHeightM,excavationVolumeM3,ejectaThicknessM,ejectaExtentM,
+  meltFraction,meltVolumeM3,vaporFraction,vaporMassKg,formationTimeS,piGroups,airburstLikely,
+  results,bodyComparison,applyPreset,render,fmtLen,fmtSci};
+</script>
+</body>
+</html>
